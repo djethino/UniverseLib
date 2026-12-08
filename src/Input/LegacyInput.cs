@@ -1,10 +1,18 @@
 ﻿using System;
+using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UniverseLib.Runtime;
 using UniverseLib.UI;
 using UniverseLib.Utility;
+#if INTEROP
+using IL2CPPUtils = Il2CppInterop.Common.Il2CppInteropUtils;
+#endif
+#if UNHOLLOWER
+using IL2CPPUtils = UnhollowerBaseLib.UnhollowerUtils;
+#endif
 
 namespace UniverseLib.Input
 {
@@ -64,6 +72,37 @@ namespace UniverseLib.Input
         public bool GetMouseButton(int btn) => Own(() => (bool)m_getMouseButton.Invoke(null, new object[] { btn }));
         public bool GetMouseButtonDown(int btn) => Own(() => (bool)m_getMouseButtonDown.Invoke(null, new object[] { btn }));
         public bool GetMouseButtonUp(int btn) => Own(() => (bool)m_getMouseButtonUp.Invoke(null, new object[] { btn }));
+
+        /// <summary>
+        /// Whether legacy Input answers in this game: with the Input System package as its only active input handling,
+        /// every Input call throws. Null when no question can be asked without risking the process.
+        /// </summary>
+        internal bool? Answers()
+        {
+            MethodInfo probe = m_getKeyDown;
+#if CPP
+            // A method the game's build still holds is called through il2cpp_runtime_invoke, which hands a throw back
+            // as an exception. One the game never used was stripped, and the interop layer calls its internal call
+            // straight into the engine: a throw there is a C++ exception crossing .NET frames, which Windows turns into
+            // an exception and macOS and Linux answer by ending the process.
+            MethodInfo kept = new[] { m_getKey, m_getKeyDown, m_getKeyUp }
+                .FirstOrDefault(m => m != null && IL2CPPUtils.GetIl2CppMethodInfoPointerFieldForGeneratedMethod(m) != null);
+            if (kept != null)
+                probe = kept;
+            else if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+                return null;
+#endif
+            try
+            {
+                Own(() => probe.Invoke(null, new object[] { KeyCode.F5 }));
+                return true;
+            }
+            catch (TargetInvocationException refused)
+            {
+                Universe.Log($"Legacy Input does not answer in this game: {refused.InnerException?.Message}");
+                return false;
+            }
+        }
 
         public void ResetInputAxes() => m_resetInputAxes.Invoke(null, ArgumentUtility.EmptyArgs);
 

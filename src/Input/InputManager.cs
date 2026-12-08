@@ -56,14 +56,18 @@ namespace UniverseLib.Input
             {
                 try
                 {
-                    inputHandler = new LegacyInput();
-                    CurrentType = InputType.Legacy;
+                    LegacyInput legacy = new();
 
-                    // make sure its working
-                    inputHandler.GetKeyDown(KeyCode.F5);
-
-                    Universe.Log("Initialized Legacy Input support");
-                    return;
+                    // make sure its working. When it cannot be asked safely and there is no InputSystem to fall
+                    // back to, legacy Input is all this game has: the Input System package is what turns it off.
+                    bool? answers = legacy.Answers();
+                    if (answers == true || (answers == null && InputSystem.TKeyboard == null))
+                    {
+                        inputHandler = legacy;
+                        CurrentType = InputType.Legacy;
+                        Universe.Log("Initialized Legacy Input support");
+                        return;
+                    }
                 }
                 catch 
                 {
